@@ -1,0 +1,76 @@
+# ════════════════════════════════════════════════════════════════
+# BlueOS Extension Deployment Workflow
+#
+# Uses the official BlueOS Community deployment action:
+#   https://github.com/BlueOS-Community/Deploy-BlueOS-Extension
+#
+# Correct input names (verified from the action's README):
+#   docker-username  (NOT hub-username)
+#   docker-password  (NOT hub-password)
+#   github-token     (required — use the built-in GITHUB_TOKEN)
+#   image-name       (Docker Hub repo name)
+#
+# Required GitHub Secrets (Settings → Secrets and variables → Actions → Secrets):
+#   DOCKER_USERNAME  — your Docker Hub username (NOT email)
+#   DOCKER_PASSWORD  — Docker Hub access token (Read & Write)
+#   GITHUB_TOKEN is provided automatically by GitHub — no setup needed.
+#
+# Required GitHub Variables (Settings → Secrets and variables → Actions → Variables):
+#   IMAGE_NAME  — e.g. blueos-custom-map-extension
+#
+# Trigger:
+#   - Push a SemVer tag:  git tag v1.0.0 && git push origin v1.0.0
+#   - Or click "Run workflow" in the GitHub Actions tab
+# ════════════════════════════════════════════════════════════════
+
+name: Deploy BlueOS Extension
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'      # e.g. v1.0.0
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'    # e.g. v1.0.1-beta.1
+  workflow_dispatch:                  # manual trigger from Actions UI
+
+jobs:
+  deploy:
+    name: Build & Push (arm/v7 · arm64/v8 · amd64)
+    runs-on: ubuntu-latest
+
+    steps:
+      # ── 1. Checkout ───────────────────────────────────────────
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ── 2. Official BlueOS deployment action ──────────────────
+      # Builds for ALL three architectures BlueOS runs on:
+      #   linux/arm/v7   → Raspberry Pi 3, Pi 4 (32-bit mode)
+      #   linux/arm64/v8 → Raspberry Pi 4, Pi 5 (64-bit)
+      #   linux/amd64    → x86-64 developer machines / BlueOS on x86
+      - name: Deploy BlueOS Extension
+        uses: blueos-community/Deploy-BlueOS-Extension@v1
+        with:
+          docker-username: ${{ secrets.DOCKER_USERNAME }}
+          docker-password: ${{ secrets.DOCKER_PASSWORD }}
+          github-token:    ${{ secrets.GITHUB_TOKEN }}
+          image-name:      ${{ vars.IMAGE_NAME }}
+
+      # ── 3. Summary ────────────────────────────────────────────
+      - name: Deployment summary
+        if: success()
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          echo "## Deployment Complete" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Field | Value |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| **Image** | \`${{ secrets.DOCKER_USERNAME }}/${{ vars.IMAGE_NAME }}:${TAG}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| **Architectures** | \`linux/arm/v7\` · \`linux/arm64/v8\` · \`linux/amd64\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Verify register_service after install" >> "$GITHUB_STEP_SUMMARY"
+          echo '```bash' >> "$GITHUB_STEP_SUMMARY"
+          echo "# Find the mapped port on the BlueOS host:" >> "$GITHUB_STEP_SUMMARY"
+          echo "docker ps | grep custom-map" >> "$GITHUB_STEP_SUMMARY"
+          echo "# Probe the endpoint (replace PORT):" >> "$GITHUB_STEP_SUMMARY"
+          echo "curl http://localhost:<PORT>/register_service" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"

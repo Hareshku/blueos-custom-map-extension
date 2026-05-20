@@ -1,0 +1,25 @@
+{
+  "name": "Custom Map",
+  "description": "Integrate and display custom map sources (XYZ tiles, WMS, WMTS, GeoJSON) within BlueOS for ROV navigation and mission planning.",
+  "website": "https://github.com/Hareshku/blueos-custom-map-extension",
+  "docker": "haresh53/blueos-custom-map-extension",
+  "readme": "https://raw.githubusercontent.com/Hareshku/blueos-custom-map-extension/{tag}/README.md",
+  "company": {
+    "name": "YOUR_ORGANIZATION",
+    "about": "Custom map integration extension for BlueOS",
+    "email": "support@yourorg.com"
+  },
+  "type": "tool",
+  "tags": [
+    "mapping",
+    "navigation",
+    "positioning",
+    "custom-map",
+    "tile-server",
+    "wms"
+  ],
+  "links": {
+    "github": "https://github.com/Hareshku/blueos-custom-map-extension",
+    "support": "mailto:support@yourorg.com"
+  }
+}

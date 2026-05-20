@@ -1,0 +1,71 @@
+# ════════════════════════════════════════════════════════════════
+# BlueOS Custom Map Extension — Local Development
+#
+# This file answers the BlueOS engineer's question:
+# "How are you running it on an x86 machine?"
+#
+# Usage:
+#   docker compose up --build          # build & run
+#   docker compose up --build -d       # detached
+#   docker compose logs -f             # tail logs
+#   docker compose down                # stop & remove
+#
+# After starting, verify register_service manually:
+#   curl http://localhost:8000/register_service
+#
+# The extension UI will be at:
+#   http://localhost:8000/
+#
+# BlueOS Manual Install settings (when using this compose tag):
+#   Docker image : YOUR_DOCKERHUB_USERNAME/blueos-custom-map-extension
+#   Docker tag   : latest  (or the branch/tag you built)
+#   Custom settings (paste into Extensions Manager):
+#     {
+#       "ExposedPorts": { "80/tcp": {} },
+#       "HostConfig": {
+#         "ExtraHosts": ["host.docker.internal:host-gateway"],
+#         "Binds": ["/usr/blueos/extensions/custom-map:/app/data"],
+#         "PortBindings": { "80/tcp": [{ "HostPort": "" }] }
+#       }
+#     }
+# ════════════════════════════════════════════════════════════════
+
+services:
+  custom-map:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: blueos-custom-map-extension:dev
+
+    # Map container port 80 → host port 8000 for local testing.
+    # BlueOS uses dynamic port assignment (HostPort: "") in production,
+    # but for local x86 dev a fixed port is easier to work with.
+    ports:
+      - "8000:80"
+
+    # Mirror the Binds mount that BlueOS applies in production.
+    # On x86 dev machine this creates ./dev-data/ locally instead
+    # of /usr/blueos/extensions/custom-map (which doesn't exist on x86).
+    volumes:
+      - ./dev-data:/app/data
+
+    # Matches the ExtraHosts permission in the Dockerfile LABEL so the
+    # container can reach BlueOS APIs via host.docker.internal.
+    # On Linux, host-gateway resolves to the docker bridge IP (172.17.0.1).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    # Restart policy mirrors BlueOS production behaviour
+    restart: unless-stopped
+
+    environment:
+      # Override data dir for local dev if needed
+      - DATA_DIR=/app/data
+
+    # The same health check as in the Dockerfile — verifies register_service
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/register_service"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s

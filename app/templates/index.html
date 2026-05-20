@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Custom Map – BlueOS Extension</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <!-- Material Design Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/MaterialDesign-Webfont/7.2.96/css/materialdesignicons.min.css" />
+
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════ HEADER -->
+<header class="app-header">
+  <div class="header-left">
+    <i class="mdi mdi-map header-icon"></i>
+    <span class="header-title">Custom Map</span>
+    <span class="header-badge">BlueOS Extension</span>
+  </div>
+  <div class="header-actions">
+    <button class="btn btn-outline" onclick="exportMaps()" title="Export maps as JSON">
+      <i class="mdi mdi-export"></i> Export
+    </button>
+    <label class="btn btn-outline" title="Import maps from JSON">
+      <i class="mdi mdi-import"></i> Import
+      <input type="file" id="importFile" accept=".json" style="display:none" onchange="importMaps(event)" />
+    </label>
+    <button class="btn btn-primary" onclick="openAddModal()">
+      <i class="mdi mdi-plus"></i> Add Map Source
+    </button>
+  </div>
+</header>
+
+<!-- ═══════════════════════════════════════════════════════════ LAYOUT -->
+<div class="app-layout">
+
+  <!-- ── Sidebar: map list ── -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <span>Map Sources</span>
+      <span id="mapCount" class="badge">0</span>
+    </div>
+
+    <div id="mapList" class="map-list">
+      <div class="empty-state">
+        <i class="mdi mdi-map-outline"></i>
+        <p>No map sources yet.</p>
+        <p>Click <strong>Add Map Source</strong> to get started.</p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── Main: Leaflet map ── -->
+  <main class="map-area">
+    <div id="map"></div>
+
+    <!-- Info overlay -->
+    <div id="mapInfo" class="map-info-overlay" style="display:none">
+      <strong id="infoName"></strong>
+      <span id="infoType" class="info-type-badge"></span>
+      <span id="infoAttrib" class="info-attrib"></span>
+    </div>
+
+    <!-- Layer controls -->
+    <div class="layer-controls">
+      <button class="ctrl-btn" onclick="toggleBaseLayer('osm')" title="OpenStreetMap base">
+        <i class="mdi mdi-earth"></i>
+      </button>
+      <button class="ctrl-btn" onclick="toggleBaseLayer('satellite')" title="Satellite base">
+        <i class="mdi mdi-satellite-variant"></i>
+      </button>
+      <button class="ctrl-btn" onclick="map.setView([0,0], 2)" title="Reset view">
+        <i class="mdi mdi-crosshairs-gps"></i>
+      </button>
+    </div>
+  </main>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ MODAL -->
+<div id="modal" class="modal-backdrop" onclick="closeModalOnBackdrop(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modalTitle">Add Map Source</h2>
+      <button class="modal-close" onclick="closeModal()"><i class="mdi mdi-close"></i></button>
+    </div>
+
+    <div class="modal-body">
+      <!-- Tabs -->
+      <div class="tab-bar">
+        <button class="tab active" data-type="xyz" onclick="switchType('xyz')">XYZ / TMS</button>
+        <button class="tab" data-type="wms" onclick="switchType('wms')">WMS</button>
+        <button class="tab" data-type="wmts" onclick="switchType('wmts')">WMTS</button>
+        <button class="tab" data-type="geojson" onclick="switchType('geojson')">GeoJSON</button>
+      </div>
+
+      <form id="mapForm" onsubmit="submitMap(event)">
+        <input type="hidden" id="editId" value="" />
+        <input type="hidden" id="mapType" value="xyz" />
+
+        <!-- Common fields -->
+        <div class="form-grid">
+          <div class="form-group full">
+            <label>Map Name <span class="required">*</span></label>
+            <input type="text" id="mapName" placeholder="e.g. My Offshore Survey Area" required />
+          </div>
+
+          <div class="form-group full">
+            <label id="urlLabel">Tile URL <span class="required">*</span></label>
+            <input type="url" id="mapUrl" placeholder="https://tile.server/{z}/{x}/{y}.png" required />
+            <small id="urlHint" class="form-hint">Use {z}, {x}, {y} for XYZ tiles</small>
+          </div>
+
+          <div class="form-group full" id="wmsLayersGroup" style="display:none">
+            <label>WMS Layers <span class="required">*</span></label>
+            <input type="text" id="wmsLayers" placeholder="layer1,layer2" />
+          </div>
+
+          <div class="form-group" id="wmsFormatGroup" style="display:none">
+            <label>WMS Format</label>
+            <select id="wmsFormat">
+              <option value="image/png">image/png</option>
+              <option value="image/jpeg">image/jpeg</option>
+              <option value="image/gif">image/gif</option>
+            </select>
+          </div>
+
+          <div class="form-group full">
+            <label>Attribution</label>
+            <input type="text" id="mapAttrib" placeholder="© Map Provider" />
+          </div>
+
+          <div class="form-group full">
+            <label>Description</label>
+            <textarea id="mapDesc" rows="2" placeholder="Optional notes about this map source"></textarea>
+          </div>
+
+          <div class="form-group">
+            <label>API Key <small>(optional)</small></label>
+            <input type="text" id="mapApiKey" placeholder="Your API key if required" />
+          </div>
+
+          <div class="form-group">
+            <label>Opacity</label>
+            <div class="range-row">
+              <input type="range" id="mapOpacity" min="0" max="1" step="0.05" value="1"
+                     oninput="document.getElementById('opacityVal').textContent=this.value" />
+              <span id="opacityVal">1</span>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Min Zoom</label>
+            <input type="number" id="minZoom" value="0" min="0" max="22" />
+          </div>
+
+          <div class="form-group">
+            <label>Max Zoom</label>
+            <input type="number" id="maxZoom" value="22" min="0" max="22" />
+          </div>
+        </div>
+
+        <!-- Preview -->
+        <div class="preview-section">
+          <button type="button" class="btn btn-outline btn-sm" onclick="previewLayer()">
+            <i class="mdi mdi-eye"></i> Preview on Map
+          </button>
+          <span id="previewStatus" class="preview-status"></span>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">
+            <i class="mdi mdi-content-save"></i> Save Map Source
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ TOAST -->
+<div id="toast" class="toast"></div>
+
+<!-- Scripts -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="/static/js/app.js"></script>
+</body>
+</html>
